@@ -1,0 +1,28 @@
+name: smoke (latest maki-framework, real model)
+# Weekly. Not a required check: it tells us when a new Maki release breaks a chapter,
+# so the pinned version in requirements.txt is only bumped after this passes.
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -U maki-framework
+      - run: pip show maki-framework | head -2
+      - name: Install Ollama and a small model
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          ollama serve &
+          sleep 5
+          ollama pull qwen3.5:4b
+      - run: python ch01_setup/check_setup.py
+      - run: python ch02_first_agent/scout.py
+      - run: python ch03_search_tool/scout.py python
+      - run: python ch04_pipeline/scout.py python
