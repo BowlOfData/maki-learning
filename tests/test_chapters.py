@@ -79,13 +79,94 @@ def test_ch04_no_story(scripted, monkeypatch, capsys):
     assert "No readable story" in capsys.readouterr().out
 
 
-def test_default_model_has_thinking_off():
+CHAPTERS = [("ch02_first_agent", "ch02"), ("ch03_search_tool", "ch03"), ("ch04_pipeline", "ch04")]
+
+
+def test_default_model_is_ollama_with_thinking_off(monkeypatch):
     """A real run on qwen3.5:4b leaked its reasoning into chapter 4's output until
-    think=False was set. Keep it set wherever the chapters build their own model."""
-    assert load("ch02_first_agent", "ch02a").build_agent().maki.think is False
-    assert load("ch03_search_tool", "ch03a").build_agent().maki.think is False
-    src = (ROOT / "ch04_pipeline" / "scout.py").read_text()
-    assert "MakiLLama(model=MODEL, think=False)" in src
+    think=False was set. Keep it set on the default Ollama backend."""
+    from maki import MakiLLama
+    monkeypatch.delenv("SCOUT_BACKEND", raising=False)
+    for folder, name in CHAPTERS:
+        backend = load(folder, name + "a").make_backend()
+        assert isinstance(backend, MakiLLama)
+        assert backend.model == "qwen3.5:4b" and backend.think is False
+
+
+def test_llamacpp_and_vllm_are_chosen_by_name(monkeypatch):
+    from maki import MakiLlamaCpp, MakiVllm
+    for folder, name in CHAPTERS:
+        mod = load(folder, name + "b")
+        assert isinstance(mod.make_backend("llamacpp"), MakiLlamaCpp)   # no think option there
+        vllm = mod.make_backend("vllm:Qwen/Qwen2.5-1.5B-Instruct")
+        assert isinstance(vllm, MakiVllm) and vllm.model == "Qwen/Qwen2.5-1.5B-Instruct"
+    monkeypatch.setenv("SCOUT_BACKEND", "llamacpp")
+    assert isinstance(load("ch02_first_agent", "ch02c").make_backend(), MakiLlamaCpp)
+
+
+def test_ch02_runs_against_an_openai_style_server():
+    """llama.cpp and vLLM both serve an OpenAI-style API. A stand-in server proves the Maki
+    side end to end; it does not prove llama.cpp or vLLM themselves."""
+    import json
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    seen = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            seen.append((self.path, body["model"]))
+            reply = json.dumps({"id": "x", "object": "chat.completion", "created": 0,
+                                "model": body["model"],
+                                "choices": [{"index": 0, "finish_reason": "stop",
+                                             "message": {"role": "assistant",
+                                                         "content": "Served by the stand-in."}}],
+                                "usage": {"prompt_tokens": 1, "completion_tokens": 1,
+                                          "total_tokens": 2}}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(reply)))
+            self.end_headers()
+            self.wfile.write(reply)
+
+        def log_message(self, *args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        # Maki reads these URLs when it is imported, so run the script as a reader would:
+        # a fresh process with the environment set.
+        import os
+        import subprocess
+        import sys
+        url = f"http://127.0.0.1:{server.server_port}/v1"
+        for spec in ("llamacpp", "vllm:my-model"):
+            env = {**os.environ, "SCOUT_BACKEND": spec,
+                   "MAKI_LLAMACPP_BASE_URL": url, "MAKI_VLLM_BASE_URL": url}
+            run = subprocess.run([sys.executable, str(ROOT / "ch02_first_agent" / "scout.py")],
+                                 env=env, capture_output=True, text=True, timeout=60)
+            assert run.returncode == 0, run.stderr[-500:]
+            assert "Served by the stand-in." in run.stdout
+        assert any(model == "my-model" for _, model in seen)
+        assert all(path.endswith("/chat/completions") for path, _ in seen)
+    finally:
+        server.shutdown()
+
+
+def test_ch01_checks_the_chosen_server():
+    spec = importlib.util.spec_from_file_location(
+        "check_setup2", ROOT / "ch01_setup" / "check_setup.py")
+    cs = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cs)
+    ok = cs.check(provider="llamacpp", fetch_models=lambda url: {"data": []})
+    assert ok[-1][0] and "llama.cpp is answering" in ok[-1][1]
+
+    def down(url):
+        raise OSError("refused")
+    bad = cs.check(provider="vllm", fetch_models=down)
+    assert not bad[-1][0] and "vllm serve" in bad[-1][1]
 
 
 def test_ch04_skips_a_page_that_does_not_match(scripted, monkeypatch, capsys):

@@ -1,3 +1,4 @@
 -r requirements.txt
+maki-framework[llamacpp,vllm]
 pytest>=8
 pyyaml>=6

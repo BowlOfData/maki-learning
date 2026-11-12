@@ -5,18 +5,32 @@ Step 1 (plain Python): find a story on Hacker News and fetch the page as Markdow
 Step 2 (agent "Reader"): summarise the page.
 Step 3 (agent "Writer"): turn the summary into a short brief.
 """
+import os
 import sys
 
-from maki import MakiLLama
+from maki import init_backend
 from maki.agents import Agent
 from maki.plugins.web_search import WebSearch
 from maki.plugins.web_to_md import WebToMd
 
-MODEL = "qwen3.5:4b"
+DEFAULT_SPEC = "ollama:qwen3.5:4b"   # 3.4 GB. Bigger machine: "ollama:gemma4:26b".
+
+
+def make_backend(spec=None):
+    """The model Scout talks to, named by a "provider:model" string.
+
+    Set SCOUT_BACKEND to use another server, for example "llamacpp" or
+    "vllm:Qwen/Qwen2.5-1.5B-Instruct". Nothing else in the program changes.
+    """
+    spec = spec or os.environ.get("SCOUT_BACKEND", DEFAULT_SPEC)
+    # think=False: qwen3.5 is a "thinking" model. Left on, a long page can use up its budget
+    # on reasoning and Maki then returns the reasoning as the answer. Ollama-only setting.
+    options = {"think": False} if spec.split(":")[0] == "ollama" else {}
+    return init_backend(spec, **options)
+
+
 FOOTER = "\n\n_Made with Maki (https://pypi.org/project/maki-framework/)._"
 MAX_PAGE_CHARS = 6000   # a small model reads a small page
-# think=False: qwen3.5 is a "thinking" model. Left on, a long page can use up its budget
-# on reasoning and Maki then returns the reasoning as the answer.
 
 
 def gather(topic):
@@ -35,7 +49,7 @@ def main(topic="python", backend=None, footer=True):
         return None
     title, url, markdown = found
 
-    model = backend or MakiLLama(model=MODEL, think=False)
+    model = backend or make_backend()
     reader = Agent(name="Reader", maki_instance=model, role="reader",
                    instructions=("Summarise the page in five bullet points. Use only the page. "
                                  "If the page is not about the title (a login wall, a cookie notice), "
