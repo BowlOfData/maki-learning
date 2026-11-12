@@ -18,7 +18,7 @@ local model through [Ollama](https://ollama.com), so you need **no API key**.
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt          # maki-framework==0.6.0
+pip install -r requirements.txt          # the latest maki-framework
 ollama pull qwen3.5:4b                   # 3.4 GB; pull it before you start
 python ch01_setup/check_setup.py
 python ch02_first_agent/scout.py
@@ -38,7 +38,8 @@ python -m pytest
 
 The tests run offline. The model is a scripted stand-in and the network is stubbed, so they
 check the wiring, not the quality of a real model's answers. A weekly workflow runs the
-chapters against the latest `maki-framework` with a real small model; the pinned version here
-only moves after that passes.
+chapters against the latest `maki-framework` with a real small model, so a release that breaks
+a chapter shows up within a week. The tests above also run against the latest release.
 
-Tested with Maki 0.6.0 and `qwen3.5:4b`, 2026-11-12. MIT licensed.
+The course follows the latest Maki release. If a new release breaks a chapter, the chapter is
+changed, not the version held back. MIT licensed.

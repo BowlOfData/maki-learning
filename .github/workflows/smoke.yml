@@ -1,6 +1,6 @@
 name: smoke (latest maki-framework, real model)
-# Weekly. Not a required check: it tells us when a new Maki release breaks a chapter,
-# so the pinned version in requirements.txt is only bumped after this passes.
+# Weekly, with the latest Maki release and a real small model. This is how we find out that a
+# release broke a chapter: the course follows the latest release, so the chapter gets fixed.
 on:
   schedule:
     - cron: "0 6 * * 1"

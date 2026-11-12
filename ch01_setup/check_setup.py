@@ -29,7 +29,7 @@ def check(model=MODEL, fetch_tags=None):
     lines = []
     v = maki_version()
     lines.append((v is not None, f"maki-framework {v}" if v else
-                  "maki-framework is not installed: pip install maki-framework==0.6.0"))
+                  "maki-framework is not installed: pip install maki-framework"))
     try:
         tags = (fetch_tags or _fetch_tags)()
     except OSError:
