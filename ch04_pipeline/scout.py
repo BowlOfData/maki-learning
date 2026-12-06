@@ -31,12 +31,17 @@ def make_backend(spec=None):
 
 FOOTER = "\n\n_Made with Maki (https://pypi.org/project/maki-framework/)._"
 MAX_PAGE_CHARS = 6000   # a small model reads a small page
+SCRATCH_FILE = ".scout_page.md"
 
 
 def gather(topic):
     """Step 1: the first story that has a readable page, as (title, url, markdown)."""
     for item in WebSearch().search_hackernews(topic, max_results=5):
-        page = WebToMd().fetch_and_convert_to_md(item["url"])
+        # The plugin saves each page as a file and only writes inside the current folder,
+        # so we name a scratch file and delete it as soon as we have the text.
+        page = WebToMd().fetch_and_convert_to_md(item["url"], output_file=SCRATCH_FILE)
+        if os.path.exists(SCRATCH_FILE):
+            os.remove(SCRATCH_FILE)
         if page.get("success") and page.get("content"):
             return item["title"], item["url"], page["content"][:MAX_PAGE_CHARS]
     return None

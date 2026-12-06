@@ -180,3 +180,21 @@ def test_ch04_skips_a_page_that_does_not_match(scripted, monkeypatch, capsys):
     assert load("ch04_pipeline", "ch04b").main("x", backend=backend) is None
     assert len(backend.prompts) == 1              # the Writer never ran
     assert "did not match" in capsys.readouterr().out
+
+
+def test_ch04_leaves_no_page_files_behind(scripted, monkeypatch, tmp_path):
+    from maki.plugins.web_search import WebSearch
+    from maki.plugins.web_to_md import WebToMd
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(WebSearch, "search_hackernews", lambda self, q, max_results=10: [
+        {"title": "Good story", "url": "https://example.com/good"}])
+
+    def fetch_that_saves(self, url, output_file=None):
+        assert output_file                      # we must name the file ourselves
+        open(output_file, "w").write("# Good story\nBody.")   # the real plugin does this
+        return {"success": True, "content": "# Good story\nBody.", "error": None}
+
+    monkeypatch.setattr(WebToMd, "fetch_and_convert_to_md", fetch_that_saves)
+    mod = load("ch04_pipeline", "ch04")
+    mod.main("python", backend=scripted("- point", "A brief."))
+    assert list(tmp_path.iterdir()) == []
