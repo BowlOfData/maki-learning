@@ -14,6 +14,11 @@ class ScriptedBackend(LLMBackend):
         self.temperature = 0.0
         self._replies = list(replies) or ["ok"]
         self.prompts = []
+        self.kwargs = []   # what each chat() call was given (schema, think, system)
+
+    def chat(self, prompt, history=None, **kwargs):
+        self.kwargs.append(kwargs)
+        return self.request(prompt)
 
     def request(self, prompt):
         self.prompts.append(prompt)

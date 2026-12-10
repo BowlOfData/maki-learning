@@ -15,7 +15,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -U maki-framework
+      - run: pip install -U "maki-framework[structured]"
       - run: pip show maki-framework | head -2
       - name: Install Ollama and a small model
         run: |
@@ -27,3 +27,4 @@ jobs:
       - run: python ch02_first_agent/scout.py
       - run: python ch03_search_tool/scout.py python
       - run: python ch04_pipeline/scout.py python
+      - run: python ch05_structured_output/scout.py python

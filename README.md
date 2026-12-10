@@ -13,12 +13,13 @@ local model through [Ollama](https://ollama.com), so you need **no API key**.
 | `ch02_first_agent` | Your first agent |
 | `ch03_search_tool` | An agent that uses a tool (`web_search`) |
 | `ch04_pipeline` | Plain code plus two agents: gather, read, write |
+| `ch05_structured_output` | The model fills in a form: validated pydantic objects instead of free text (Ollama only) |
 
 ## Run it
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt          # the latest maki-framework
+pip install -r requirements.txt          # the latest maki-framework, with pydantic
 ollama pull qwen3.5:4b                   # 3.4 GB; pull it before you start
 python ch01_setup/check_setup.py
 python ch02_first_agent/scout.py
@@ -26,7 +27,7 @@ python ch02_first_agent/scout.py
 
 The package is `maki-framework` (the name `maki` on PyPI is a different project).
 The default model is `qwen3.5:4b`, which runs on a modest laptop. With 32 GB of memory you can
-try `gemma4:26b` by changing `MODEL` at the top of a script. Small models make mistakes:
+try `gemma4:26b` by setting `SCOUT_BACKEND=ollama:gemma4:26b` (chapters 2-5). Small models make mistakes:
 read the briefs, do not trust them.
 
 ## Tests

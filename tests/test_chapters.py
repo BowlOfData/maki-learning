@@ -198,3 +198,82 @@ def test_ch04_leaves_no_page_files_behind(scripted, monkeypatch, tmp_path):
     mod = load("ch04_pipeline", "ch04")
     mod.main("python", backend=scripted("- point", "A brief."))
     assert list(tmp_path.iterdir()) == []
+
+
+def _stub_one_story(monkeypatch):
+    from maki.plugins.web_search import WebSearch
+    from maki.plugins.web_to_md import WebToMd
+    monkeypatch.setattr(WebSearch, "search_hackernews", lambda self, q, max_results=10: [
+        {"title": "Good story", "url": "https://example.com/good"}])
+    monkeypatch.setattr(WebToMd, "fetch_and_convert_to_md", lambda self, url, output_file=None: {
+        "success": True, "content": "# Good story\nBody.", "error": None})
+
+
+PAGE_OK = '{"matches_title": true, "key_points": ["point one", "point two"]}'
+BRIEF_OK = '{"headline": "Good story", "sentences": ["One.", "Two.", "Three."], "tags": ["python"]}'
+
+
+def test_ch05_returns_validated_fields(scripted, monkeypatch):
+    _stub_one_story(monkeypatch)
+    backend = scripted(PAGE_OK, BRIEF_OK)
+    data = load("ch05_structured_output", "ch05").main("python", backend=backend)
+    assert data == {"headline": "Good story", "sentences": ["One.", "Two.", "Three."],
+                    "tags": ["python"], "source": "https://example.com/good"}
+    assert "point one\npoint two" in backend.prompts[1]         # key points reached the brief
+    assert [k["response_format"]["title"] for k in backend.kwargs] == ["PageCheck", "Brief"]
+    assert all(k["think"] is False for k in backend.kwargs)
+
+
+def test_ch05_retries_an_invalid_brief(scripted, monkeypatch, capsys):
+    _stub_one_story(monkeypatch)
+    two_sentences = '{"headline": "x", "sentences": ["One.", "Two."], "tags": ["a"]}'
+    backend = scripted(PAGE_OK, two_sentences, BRIEF_OK)
+    assert load("ch05_structured_output", "ch05r").main("python", backend=backend)
+    assert "sentences" in backend.prompts[2]                    # the error went back to the model
+    assert "valid on attempt 2" in capsys.readouterr().out
+
+
+def test_ch05_skips_a_page_that_does_not_match(scripted, monkeypatch, capsys):
+    _stub_one_story(monkeypatch)
+    backend = scripted('{"matches_title": false, "key_points": []}')
+    assert load("ch05_structured_output", "ch05s").main("python", backend=backend) is None
+    assert "did not match" in capsys.readouterr().out
+    assert len(backend.prompts) == 1                            # no brief was asked for
+
+
+def test_ch05_gives_up_after_three_tries(scripted, monkeypatch, capsys):
+    _stub_one_story(monkeypatch)
+    backend = scripted(PAGE_OK, "not json")
+    assert load("ch05_structured_output", "ch05g").main("python", backend=backend) is None
+    assert "no valid answer after 3 tries" in capsys.readouterr().out
+
+
+def test_ch05_needs_ollama(monkeypatch):
+    import pytest
+    from maki import MakiLLama
+    monkeypatch.delenv("SCOUT_BACKEND", raising=False)
+    mod = load("ch05_structured_output", "ch05b")
+    backend = mod.make_backend()
+    assert isinstance(backend, MakiLLama) and backend.think is False
+    with pytest.raises(SystemExit, match="needs Ollama"):
+        mod.make_backend("llamacpp")
+
+
+def test_ch05_rejects_hashtags_long_sentences_and_bullets():
+    import pytest
+    from pydantic import ValidationError
+    Brief = load("ch05_structured_output", "ch05v").Brief
+    with pytest.raises(ValidationError):
+        Brief(headline="x", sentences=["a", "b", "c"], tags=["#LocalLLM"])
+    with pytest.raises(ValidationError):
+        Brief(headline="x", sentences=["a" * 201, "b", "c"], tags=["llm"])
+    with pytest.raises(ValidationError):
+        Brief(headline="x", sentences=["- a", "b", "c"], tags=["llm"])   # a bullet, not prose
+    assert Brief(headline="x", sentences=["It’s fast.", "b", "c"], tags=["local-llm"])
+
+
+def test_ch05_json_keeps_non_ascii(scripted, monkeypatch, capsys):
+    _stub_one_story(monkeypatch)
+    brief = '{"headline": "It’s fast", "sentences": ["One.", "Two.", "Three."], "tags": ["python"]}'
+    load("ch05_structured_output", "ch05j").main("python", backend=scripted(PAGE_OK, brief))
+    assert '"headline": "It’s fast"' in capsys.readouterr().out
